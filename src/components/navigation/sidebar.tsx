@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 /**
  * [TEST-8] Add a sidebar navigation for all the pages
@@ -14,13 +15,22 @@ export interface NavItem {
   badge?: string;
 }
 
-const NAV_ITEMS: NavItem[] = [
+export const NAV_ITEMS: NavItem[] = [
   {
     name: "Dashboard",
     href: "/dashboard",
     icon: ({ className = "w-5 h-5" }) => (
       <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+      </svg>
+    ),
+  },
+  {
+    name: "Courts",
+    href: "/courts",
+    icon: ({ className = "w-5 h-5" }) => (
+      <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm0 6h16M12 4v16" />
       </svg>
     ),
   },
@@ -55,8 +65,10 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
-export function SidebarNavigation({ activeRoute = "/dashboard" }: { activeRoute?: string }) {
+export function SidebarNavigation({ activeRoute }: { activeRoute?: string }) {
   const [collapsed, setCollapsed] = useState(false);
+  const pathname = usePathname();
+  const currentRoute = activeRoute ?? pathname ?? "/dashboard";
 
   return (
     <aside
@@ -89,7 +101,7 @@ export function SidebarNavigation({ activeRoute = "/dashboard" }: { activeRoute?
       {/* Nav Items */}
       <nav className="flex-1 px-2 py-4 space-y-1 overflow-y-auto">
         {NAV_ITEMS.map((item) => {
-          const isActive = activeRoute.startsWith(item.href);
+          const isActive = currentRoute === item.href || currentRoute.startsWith(`${item.href}/`);
           const Icon = item.icon;
           return (
             <Link
