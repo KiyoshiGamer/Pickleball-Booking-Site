@@ -3,9 +3,13 @@ import type {
   Booking,
   BookingStatus,
   Court,
+  CourtStatus,
+  CourtSurface,
   CreateBookingInput,
+  CreateCourtInput,
   DashboardData,
   MatchType,
+  UpdateCourtInput,
 } from "./types";
 
 const TIME_SLOTS = [
@@ -23,6 +27,12 @@ const TIME_SLOTS = [
 ];
 
 const VALID_MATCH_TYPES: MatchType[] = ["Singles", "Doubles", "Open Play", "Clinic"];
+const VALID_COURT_SURFACES: CourtSurface[] = [
+  "Outdoor Hard",
+  "Indoor Cushion",
+  "Pro Acrylic",
+];
+const VALID_COURT_STATUSES: CourtStatus[] = ["AVAILABLE", "OCCUPIED", "MAINTENANCE"];
 
 interface PickleballStoreState {
   courts: Court[];
@@ -238,6 +248,175 @@ export function getDashboardData(filters?: {
 
 export function listBookings(filters?: { status?: string; courtId?: string }): Booking[] {
   return getDashboardData(filters).bookings;
+}
+
+export function listCourts(filters?: {
+  search?: string;
+  surface?: string;
+  status?: string;
+  indoor?: boolean;
+}): Court[] {
+  const store = getStore();
+  let courts = [...store.courts];
+
+  if (filters?.search?.trim()) {
+    const q = filters.search.trim().toLowerCase();
+    courts = courts.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.surface.toLowerCase().includes(q)
+    );
+  }
+  if (filters?.surface && filters.surface !== "ALL") {
+    courts = courts.filter((c) => c.surface === filters.surface);
+  }
+  if (filters?.status && filters.status !== "ALL") {
+    courts = courts.filter((c) => c.status === filters.status);
+  }
+  if (typeof filters?.indoor === "boolean") {
+    courts = courts.filter((c) => c.indoor === filters.indoor);
+  }
+
+  return courts;
+}
+
+export function createCourt(input: CreateCourtInput): Court {
+  const store = getStore();
+
+  const name = String(input?.name ?? "").trim();
+  const surface = input?.surface;
+  const indoor = input?.indoor;
+  const hasLights = input?.hasLights;
+  const hourlyRate = Number(input?.hourlyRate);
+  const status = input?.status ?? "AVAILABLE";
+  const nextAvailableSlot =
+    typeof input?.nextAvailableSlot === "string" && input.nextAvailableSlot.trim()
+      ? input.nextAvailableSlot.trim()
+      : status === "MAINTENANCE"
+        ? "Under maintenance"
+        : TIME_SLOTS[0];
+
+  if (name.length < 2) {
+    throw new DomainError("Court name must be at least 2 characters.", 400);
+  }
+  if (store.courts.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+    throw new DomainError(`A court named "${name}" already exists.`, 409);
+  }
+  if (!VALID_COURT_SURFACES.includes(surface)) {
+    throw new DomainError("Invalid court surface selected.", 400);
+  }
+  if (typeof indoor !== "boolean") {
+    throw new DomainError("Indoor flag must be a boolean.", 400);
+  }
+  if (typeof hasLights !== "boolean") {
+    throw new DomainError("Lights flag must be a boolean.", 400);
+  }
+  if (!Number.isFinite(hourlyRate) || hourlyRate <= 0) {
+    throw new DomainError("Hourly rate must be a positive number.", 400);
+  }
+  if (!VALID_COURT_STATUSES.includes(status)) {
+    throw new DomainError("Invalid court status selected.", 400);
+  }
+
+  const court: Court = {
+    id: `court-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    name,
+    surface,
+    indoor,
+    hasLights,
+    hourlyRate: Math.round(hourlyRate * 100) / 100,
+    status,
+    nextAvailableSlot,
+  };
+
+  store.courts.push(court);
+  return court;
+}
+
+export function updateCourt(id: string, input: UpdateCourtInput): Court {
+  const store = getStore();
+  const courtId = String(id ?? "").trim();
+  if (!courtId) {
+    throw new DomainError("Court ID is required.", 400);
+  }
+
+  const court = store.courts.find((c) => c.id === courtId);
+  if (!court) {
+    throw new DomainError("Court not found.", 404);
+  }
+
+  const nextName = input.name !== undefined ? String(input.name).trim() : court.name;
+  const nextSurface = input.surface !== undefined ? input.surface : court.surface;
+  const nextIndoor = input.indoor !== undefined ? input.indoor : court.indoor;
+  const nextHasLights = input.hasLights !== undefined ? input.hasLights : court.hasLights;
+  const nextHourlyRate =
+    input.hourlyRate !== undefined ? Number(input.hourlyRate) : court.hourlyRate;
+  const nextStatus = input.status !== undefined ? input.status : court.status;
+  const nextAvailableSlot =
+    input.nextAvailableSlot !== undefined
+      ? String(input.nextAvailableSlot).trim()
+      : court.nextAvailableSlot;
+
+  if (nextName.length < 2) {
+    throw new DomainError("Court name must be at least 2 characters.", 400);
+  }
+  if (
+    store.courts.some(
+      (c) => c.id !== court.id && c.name.toLowerCase() === nextName.toLowerCase()
+    )
+  ) {
+    throw new DomainError(`A court named "${nextName}" already exists.`, 409);
+  }
+  if (!VALID_COURT_SURFACES.includes(nextSurface)) {
+    throw new DomainError("Invalid court surface selected.", 400);
+  }
+  if (typeof nextIndoor !== "boolean") {
+    throw new DomainError("Indoor flag must be a boolean.", 400);
+  }
+  if (typeof nextHasLights !== "boolean") {
+    throw new DomainError("Lights flag must be a boolean.", 400);
+  }
+  if (!Number.isFinite(nextHourlyRate) || nextHourlyRate <= 0) {
+    throw new DomainError("Hourly rate must be a positive number.", 400);
+  }
+  if (!VALID_COURT_STATUSES.includes(nextStatus)) {
+    throw new DomainError("Invalid court status selected.", 400);
+  }
+  if (!nextAvailableSlot) {
+    throw new DomainError("Next available slot cannot be empty.", 400);
+  }
+
+  court.name = nextName;
+  court.surface = nextSurface;
+  court.indoor = nextIndoor;
+  court.hasLights = nextHasLights;
+  court.hourlyRate = Math.round(nextHourlyRate * 100) / 100;
+  court.status = nextStatus;
+  court.nextAvailableSlot = nextAvailableSlot;
+
+  for (const booking of store.bookings) {
+    if (booking.courtId === court.id) {
+      booking.courtName = court.name;
+    }
+  }
+
+  return { ...court };
+}
+
+export function deleteCourt(id: string): Court {
+  const store = getStore();
+  const courtId = String(id ?? "").trim();
+  if (!courtId) {
+    throw new DomainError("Court ID is required.", 400);
+  }
+
+  const index = store.courts.findIndex((c) => c.id === courtId);
+  if (index === -1) {
+    throw new DomainError("Court not found.", 404);
+  }
+
+  const [removed] = store.courts.splice(index, 1);
+  return removed;
 }
 
 export function createBooking(input: CreateBookingInput): Booking {

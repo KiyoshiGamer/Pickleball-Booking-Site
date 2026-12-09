@@ -61,3 +61,23 @@ export interface CreateBookingInput {
   playersCount: number;
   notes?: string;
 }
+
+export interface CreateCourtInput {
+  name: string;
+  surface: CourtSurface;
+  indoor: boolean;
+  hasLights: boolean;
+  hourlyRate: number;
+  status?: CourtStatus;
+  nextAvailableSlot?: string;
+}
+
+export interface UpdateCourtInput {
+  name?: string;
+  surface?: CourtSurface;
+  indoor?: boolean;
+  hasLights?: boolean;
+  hourlyRate?: number;
+  status?: CourtStatus;
+  nextAvailableSlot?: string;
+}
