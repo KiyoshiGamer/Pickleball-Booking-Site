@@ -23,9 +23,10 @@ export function QuickBookModal({
   onSubmit,
 }: QuickBookModalProps) {
   const bookableCourts = courts.filter((c) => c.status !== "MAINTENANCE");
+  const firstBookableCourtId = bookableCourts[0]?.id || "";
   const today = new Date().toISOString().slice(0, 10);
 
-  const [courtId, setCourtId] = useState(initialCourtId || bookableCourts[0]?.id || "");
+  const [courtId, setCourtId] = useState(initialCourtId || firstBookableCourtId);
   const [playerName, setPlayerName] = useState("");
   const [date, setDate] = useState(today);
   const [timeSlot, setTimeSlot] = useState(timeSlots[0] || "09:00 - 10:00");
@@ -37,10 +38,10 @@ export function QuickBookModal({
 
   useEffect(() => {
     if (open) {
-      setCourtId(initialCourtId || bookableCourts[0]?.id || "");
+      setCourtId(initialCourtId || firstBookableCourtId);
       setError(null);
     }
-  }, [open, initialCourtId]);
+  }, [open, initialCourtId, firstBookableCourtId]);
 
   if (!open) return null;
 
