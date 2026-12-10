@@ -8,10 +8,35 @@ import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import type {
   CreatePaymentInput,
   Payment,
+  PaymentCategory,
   PaymentKPIs,
+  PaymentMethod,
   PaymentStatus,
 } from "@/lib/payments/types";
 
+const FILTER_STATUSES: PaymentStatus[] = [
+  "PAID",
+  "PENDING",
+  "FAILED",
+  "REFUNDED",
+];
+const FILTER_METHODS: PaymentMethod[] = [
+  "Card",
+  "Cash",
+  "Club Credit",
+  "Bank Transfer",
+];
+const FILTER_CATEGORIES: PaymentCategory[] = [
+  "Court Booking",
+  "Tournament Entry",
+  "Membership",
+  "Pro Shop",
+  "Lesson",
+];
+
+/**
+ * [EREN-20] Payment Management Page connected to /api/payments endpoints.
+ */
 export default function PaymentsPage() {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [kpis, setKpis] = useState<PaymentKPIs | null>(null);
@@ -27,9 +52,16 @@ export default function PaymentsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
 
+  const hasActiveFilters =
+    search.trim().length > 0 ||
+    statusFilter !== "ALL" ||
+    methodFilter !== "ALL" ||
+    categoryFilter !== "ALL";
+
   const loadPayments = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      setError(null);
       const params = new URLSearchParams();
       if (search.trim()) params.set("search", search.trim());
       if (statusFilter !== "ALL") params.set("status", statusFilter);
@@ -44,10 +76,14 @@ export default function PaymentsPage() {
       if (!res.ok || !json?.success) {
         throw new Error(json?.error || "Failed to load payments.");
       }
-      setPayments(json.payments ?? []);
-      setKpis(json.kpis ?? null);
-    } catch (err: any) {
-      setError(err?.message || "Unable to fetch payment records.");
+      setPayments(Array.isArray(json.payments) ? json.payments : []);
+      setKpis(json.kpis ?? json.summary ?? null);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Unable to fetch payment records."
+      );
     } finally {
       setLoading(false);
     }
@@ -57,11 +93,10 @@ export default function PaymentsPage() {
     loadPayments();
   }, [loadPayments]);
 
-  const handleSave = async (
-    input: CreatePaymentInput,
-    editingId?: string
-  ) => {
-    const url = editingId ? `/api/payments/${editingId}` : "/api/payments";
+  const handleSave = async (input: CreatePaymentInput, editingId?: string) => {
+    const url = editingId
+      ? `/api/payments/${encodeURIComponent(editingId)}`
+      : "/api/payments";
     const method = editingId ? "PATCH" : "POST";
     const res = await fetch(url, {
       method,
@@ -79,7 +114,7 @@ export default function PaymentsPage() {
     setBusyId(id);
     setError(null);
     try {
-      const res = await fetch(`/api/payments/${id}`, {
+      const res = await fetch(`/api/payments/${encodeURIComponent(id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
@@ -89,8 +124,12 @@ export default function PaymentsPage() {
         throw new Error(json?.error || "Failed to update payment status.");
       }
       await loadPayments();
-    } catch (err: any) {
-      setError(err?.message || "Could not update payment status.");
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not update payment status."
+      );
     } finally {
       setBusyId(null);
     }
@@ -100,23 +139,36 @@ export default function PaymentsPage() {
     setBusyId(id);
     setError(null);
     try {
-      const res = await fetch(`/api/payments/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/payments/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.success) {
         throw new Error(json?.error || "Failed to delete payment.");
       }
       await loadPayments();
-    } catch (err: any) {
-      setError(err?.message || "Could not delete payment.");
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not delete payment."
+      );
     } finally {
       setBusyId(null);
     }
   };
 
+  const handleResetFilters = () => {
+    setSearch("");
+    setStatusFilter("ALL");
+    setMethodFilter("ALL");
+    setCategoryFilter("ALL");
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-8">
           <div>
             <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
               Payment Management
@@ -125,7 +177,15 @@ export default function PaymentsPage() {
               Track court fees, memberships, tournament entries, and refunds.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={loadPayments}
+              disabled={loading}
+              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Refresh
+            </button>
             <ThemeToggle />
             <button
               type="button"
@@ -143,8 +203,18 @@ export default function PaymentsPage() {
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         {error && (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">
-            {error}
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
+          >
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={loadPayments}
+              className="shrink-0 text-xs font-semibold underline"
+            >
+              Retry
+            </button>
           </div>
         )}
 
@@ -157,12 +227,13 @@ export default function PaymentsPage() {
         >
           <input
             type="search"
+            aria-label="Search payments"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by invoice, payer, email, or description..."
             className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
           />
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:w-auto">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               aria-label="Filter by status"
               value={statusFilter}
@@ -170,10 +241,11 @@ export default function PaymentsPage() {
               className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="ALL">All Statuses</option>
-              <option value="PAID">Paid</option>
-              <option value="PENDING">Pending</option>
-              <option value="FAILED">Failed</option>
-              <option value="REFUNDED">Refunded</option>
+              {FILTER_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s.charAt(0) + s.slice(1).toLowerCase()}
+                </option>
+              ))}
             </select>
             <select
               aria-label="Filter by method"
@@ -182,10 +254,11 @@ export default function PaymentsPage() {
               className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="ALL">All Methods</option>
-              <option value="Card">Card</option>
-              <option value="Cash">Cash</option>
-              <option value="Club Credit">Club Credit</option>
-              <option value="Bank Transfer">Bank Transfer</option>
+              {FILTER_METHODS.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
             </select>
             <select
               aria-label="Filter by category"
@@ -194,12 +267,21 @@ export default function PaymentsPage() {
               className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="ALL">All Categories</option>
-              <option value="Court Booking">Court Booking</option>
-              <option value="Tournament Entry">Tournament Entry</option>
-              <option value="Membership">Membership</option>
-              <option value="Pro Shop">Pro Shop</option>
-              <option value="Lesson">Lesson</option>
+              {FILTER_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
             </select>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Clear
+              </button>
+            )}
           </div>
         </section>
 

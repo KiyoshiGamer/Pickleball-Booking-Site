@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 /**
- * [EREN-21] Sidebar navigation for DinkClub Pickleball application
+ * [EREN-20 / EREN-21] Sidebar navigation for DinkClub Pickleball application
  */
 export interface NavItem {
   name: string;
@@ -14,6 +14,8 @@ export interface NavItem {
   icon: (props: { className?: string }) => React.ReactElement;
   badge?: string;
 }
+
+export const PAYMENTS_NAV_HREF = "/payments";
 
 export const NAV_ITEMS: NavItem[] = [
   {
@@ -102,7 +104,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     name: "Payments",
-    href: "/payments",
+    href: PAYMENTS_NAV_HREF,
     icon: ({ className = "w-5 h-5" }) => (
       <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path
